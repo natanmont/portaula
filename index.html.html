@@ -1,0 +1,1193 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Exposição na Floresta — A-Frame</title>
+  <script src="https://aframe.io/releases/1.6.0/aframe.min.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0b110d;
+      font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+      color: #f3efe6;
+      user-select: none;
+    }
+
+    a-scene {
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Retícula central discreta durante a exploração */
+    #reticle {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      width: 8px;
+      height: 8px;
+      margin-left: -4px;
+      margin-top: -4px;
+      border-radius: 50%;
+      border: 1.5px solid rgba(246, 239, 224, 0.78);
+      background: rgba(232, 198, 122, 0.22);
+      box-shadow: 0 0 8px rgba(0, 0, 0, 0.65);
+      pointer-events: none;
+      z-index: 15;
+      transition: transform 0.18s ease, background 0.18s ease, border-color 0.18s ease;
+    }
+
+    #reticle.active {
+      transform: scale(2.1);
+      background: rgba(244, 208, 122, 0.85);
+      border-color: #fff3d1;
+    }
+
+    /* Dica discreta de interação ao mirar em um quadro */
+    #hover-pill {
+      position: fixed;
+      bottom: 28px;
+      left: 50%;
+      transform: translateX(-50%) translateY(10px);
+      padding: 9px 18px;
+      border-radius: 999px;
+      background: rgba(13, 20, 15, 0.78);
+      border: 1px solid rgba(217, 181, 108, 0.45);
+      backdrop-filter: blur(8px);
+      font-size: 13px;
+      letter-spacing: 0.04em;
+      color: #f6efe2;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 16;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      white-space: nowrap;
+    }
+
+    #hover-pill.visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Tela editorial exclusiva de cada obra */
+    #artwork-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      display: none;
+      opacity: 0;
+      transition: opacity 0.35s ease;
+      background:
+        radial-gradient(circle at 18% 20%, rgba(196, 154, 76, 0.12), transparent 45%),
+        radial-gradient(circle at 82% 80%, rgba(45, 86, 58, 0.18), transparent 50%),
+        #0c100d;
+      overflow-y: auto;
+    }
+
+    #artwork-overlay.open {
+      display: flex;
+      opacity: 1;
+    }
+
+    .artwork-stage {
+      width: 100%;
+      min-height: 100%;
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 36px 40px 48px;
+      display: grid;
+      grid-template-columns: minmax(300px, 1.2fr) minmax(280px, 0.85fr);
+      gap: 44px;
+      align-items: center;
+      position: relative;
+    }
+
+    .topbar {
+      grid-column: 1 / -1;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid rgba(243, 239, 230, 0.12);
+      padding-bottom: 18px;
+    }
+
+    .index-tag {
+      font-size: 12px;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      color: #d6b268;
+    }
+
+    #btn-return {
+      appearance: none;
+      background: rgba(243, 239, 230, 0.06);
+      color: #f6efe2;
+      border: 1px solid rgba(214, 178, 104, 0.5);
+      padding: 10px 20px;
+      border-radius: 4px;
+      font-size: 13px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: background 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
+    }
+
+    #btn-return:hover {
+      background: rgba(214, 178, 104, 0.18);
+      border-color: #f0cf88;
+      transform: translateY(-1px);
+    }
+
+    .frame-showcase {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 18px;
+    }
+
+    .frame-showcase img {
+      max-width: 100%;
+      max-height: 68vh;
+      width: auto;
+      height: auto;
+      display: block;
+      border: 10px solid #6f5222;
+      outline: 2px solid #d4af64;
+      box-shadow:
+        0 24px 60px rgba(0, 0, 0, 0.75),
+        0 0 0 1px rgba(255, 235, 185, 0.18);
+    }
+
+    .meta-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      padding-right: 12px;
+    }
+
+    .artist-line {
+      font-size: 13px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: #c8beaa;
+    }
+
+    .artwork-title {
+      font-family: "Georgia", "Times New Roman", serif;
+      font-weight: 400;
+      font-size: clamp(2rem, 3.8vw, 3.3rem);
+      line-height: 1.08;
+      letter-spacing: -0.01em;
+      color: #fbf7ef;
+    }
+
+    .divider {
+      width: 56px;
+      height: 1px;
+      background: rgba(214, 178, 104, 0.65);
+      margin: 4px 0;
+    }
+
+    .artwork-desc {
+      font-size: 16px;
+      line-height: 1.72;
+      color: rgba(243, 239, 230, 0.88);
+      max-width: 48ch;
+    }
+
+    @media (max-width: 900px) {
+      .artwork-stage {
+        grid-template-columns: 1fr;
+        gap: 24px;
+        padding: 24px 20px 36px;
+      }
+
+      .frame-showcase img {
+        max-height: 46vh;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="reticle"></div>
+  <div id="hover-pill"></div>
+
+  <section id="artwork-overlay" aria-hidden="true">
+    <div class="artwork-stage">
+      <div class="topbar">
+        <span class="index-tag" id="art-index">OBRA 01 / 03</span>
+        <button id="btn-return" type="button">← Voltar à floresta</button>
+      </div>
+      <div class="frame-showcase">
+        <img id="art-image" src="" alt="" />
+      </div>
+      <div class="meta-panel">
+        <span class="artist-line" id="art-artist"></span>
+        <h1 class="artwork-title" id="art-title"></h1>
+        <div class="divider"></div>
+        <p class="artwork-desc" id="art-desc"></p>
+      </div>
+    </div>
+  </section>
+
+  <a-scene
+    id="scene"
+    renderer="antialias: true; colorManagement: true; physicallyCorrectLights: true; toneMapping: ACESFilmic; toneMappingExposure: 1.05"
+    fog="type: exponential; color: #1f2e22; density: 0.028"
+    cursor="rayOrigin: mouse; fuse: false"
+    raycaster="objects: .clickable-artwork; far: 18"
+  >
+    <a-assets id="assets"></a-assets>
+
+    <!-- Céu difuso sob copa fechada -->
+    <a-sky color="#243527"></a-sky>
+
+    <!-- Iluminação natural e feixes de luz -->
+    <a-entity light="type: ambient; color: #7e967c; intensity: 0.62"></a-entity>
+    <a-entity light="type: hemisphere; color: #b6cca8; groundColor: #261d14; intensity: 0.85"></a-entity>
+    <a-entity
+      id="sun-light"
+      light="type: directional; color: #ffe7b3; intensity: 3.1; castShadow: true; shadow-mapWidth: 2048; shadow-mapHeight: 2048; shadow-camera-left: -18; shadow-camera-right: 18; shadow-camera-top: 18; shadow-camera-bottom: -18; shadow-camera-near: 1; shadow-camera-far: 45; shadow-bias: -0.0005"
+      position="10 18 8"
+    ></a-entity>
+
+    <!-- Câmera em primeira pessoa com limites, colisões e retorno exato -->
+    <a-entity
+      id="rig"
+      position="0 0 8.5"
+      rotation="0 0 0"
+      forest-walker="minX: -9.5; maxX: 9.5; minZ: -9.5; maxZ: 10.2; radius: 0.55; speed: 4.4"
+    >
+      <a-camera
+        id="camera"
+        position="0 1.65 0"
+        look-controls="pointerLockEnabled: true; reverseMouseDrag: false"
+        wasd-controls="enabled: false"
+        fov="68"
+      ></a-camera>
+    </a-entity>
+
+    <!-- Conteúdo procedural da floresta e dos três quadros -->
+    <a-entity id="forest-world"></a-entity>
+    <a-entity id="artworks-group"></a-entity>
+  </a-scene>
+
+  <script>
+    (function () {
+      // Gerador pseudo-aleatório determinístico para floresta equilibrada
+      function mulberry32(seed) {
+        let a = seed >>> 0;
+        return function () {
+          a |= 0;
+          a = (a + 0x6d2b79f5) | 0;
+          let t = Math.imul(a ^ (a >>> 15), 1 | a);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      const rand = mulberry32(20261127);
+
+      // Definição das 3 obras de arte com proporções naturais
+      const ARTWORKS = [
+        {
+          id: "obra-1",
+          indexLabel: "OBRA 01 / 03",
+          title: "Luz entre o Sub-bosque",
+          artist: "Helena Vasconcelos",
+          description:
+            "Pintura a óleo sobre linho que registra o instante em que a luz matinal atravessa as camadas densas de samambaias e cascas úmidas, revelando o silêncio móvel da mata.",
+          aspect: 4 / 3,
+          position: { x: -4.2, y: 1.82, z: -2.2 },
+          rotationY: 28,
+          painter: drawArtworkOne
+        },
+        {
+          id: "obra-2",
+          indexLabel: "OBRA 02 / 03",
+          title: "Raízes e Memória do Solo",
+          artist: "Mateus Alencar",
+          description:
+            "Estudo pictórico em pigmentos terrosos e velatura sobre madeira, explorando o entrelaçamento entre raízes antigas, musgos e o ciclo lento da matéria orgânica.",
+          aspect: 1.25,
+          position: { x: 0.0, y: 1.88, z: -3.7 },
+          rotationY: 0,
+          painter: drawArtworkTwo
+        },
+        {
+          id: "obra-3",
+          indexLabel: "OBRA 03 / 03",
+          title: "Névoa sobre o Líquen",
+          artist: "Clara Mendonça",
+          description:
+            "Composição atmosférica em tons frios e dourados apagados que captura a umidade suspensa entre troncos centenários ao entardecer.",
+          aspect: 4 / 3,
+          position: { x: 4.2, y: 1.82, z: -2.2 },
+          rotationY: -28,
+          painter: drawArtworkThree
+        }
+      ];
+
+      // Geração das texturas das 3 pinturas em canvas de alta resolução
+      function createArtworkCanvas(painterFn, aspect) {
+        const height = 768;
+        const width = Math.round(height * aspect);
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        painterFn(ctx, width, height);
+        return canvas;
+      }
+
+      function drawArtworkOne(ctx, w, h) {
+        const bg = ctx.createLinearGradient(0, 0, w * 0.7, h);
+        bg.addColorStop(0, "#243824");
+        bg.addColorStop(0.5, "#172519");
+        bg.addColorStop(1, "#0d150f");
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, w, h);
+
+        // Feixes de luz diagonais
+        ctx.save();
+        for (let i = 0; i < 4; i++) {
+          const x0 = w * (0.18 + i * 0.17);
+          const grad = ctx.createLinearGradient(x0, 0, x0 + w * 0.25, h);
+          grad.addColorStop(0, "rgba(255, 232, 174, 0.28)");
+          grad.addColorStop(0.6, "rgba(225, 212, 155, 0.09)");
+          grad.addColorStop(1, "rgba(225, 212, 155, 0)");
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.moveTo(x0 - 30, 0);
+          ctx.lineTo(x0 + 95, 0);
+          ctx.lineTo(x0 + 230, h);
+          ctx.lineTo(x0 + 60, h);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+
+        // Troncos ao fundo
+        [0.14, 0.36, 0.68, 0.86].forEach((rx, idx) => {
+          const tw = w * (idx % 2 === 0 ? 0.065 : 0.045);
+          const x = w * rx;
+          const tg = ctx.createLinearGradient(x - tw, 0, x + tw, 0);
+          tg.addColorStop(0, "#1c1510");
+          tg.addColorStop(0.45, "#3a2c20");
+          tg.addColorStop(1, "#120e0b");
+          ctx.fillStyle = tg;
+          ctx.fillRect(x - tw * 0.5, 0, tw, h * 0.88);
+        });
+
+        // Folhagens e ramos em primeiro plano
+        for (let i = 0; i < 42; i++) {
+          const lx = (i * 97) % w;
+          const ly = h * (0.52 + ((i * 53) % 45) / 100);
+          const len = 45 + (i % 5) * 18;
+          ctx.strokeStyle = i % 2 === 0 ? "#3c6332" : "#254422";
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(lx, ly);
+          ctx.quadraticCurveTo(lx + len * 0.5, ly - 24, lx + len, ly + 8);
+          ctx.stroke();
+
+          ctx.fillStyle = i % 3 === 0 ? "#698f43" : "#3a5e2d";
+          ctx.beginPath();
+          ctx.ellipse(lx + len * 0.55, ly - 10, 18, 7, -0.35, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Chão de musgo e terra
+        const floorGrad = ctx.createLinearGradient(0, h * 0.72, 0, h);
+        floorGrad.addColorStop(0, "rgba(28, 39, 21, 0.2)");
+        floorGrad.addColorStop(1, "#18130d");
+        ctx.fillStyle = floorGrad;
+        ctx.fillRect(0, h * 0.72, w, h * 0.28);
+      }
+
+      function drawArtworkTwo(ctx, w, h) {
+        const bg = ctx.createLinearGradient(0, 0, w, h);
+        bg.addColorStop(0, "#2b2117");
+        bg.addColorStop(0.55, "#1b1611");
+        bg.addColorStop(1, "#100d0a");
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, w, h);
+
+        // Halo dourado/terroso central
+        const glow = ctx.createRadialGradient(w * 0.5, h * 0.42, 20, w * 0.5, h * 0.45, w * 0.48);
+        glow.addColorStop(0, "rgba(198, 152, 82, 0.28)");
+        glow.addColorStop(1, "rgba(20, 16, 12, 0)");
+        ctx.fillStyle = glow;
+        ctx.fillRect(0, 0, w, h);
+
+        // Raízes entrelaçadas
+        for (let r = 0; r < 14; r++) {
+          ctx.strokeStyle = r % 2 === 0 ? "#8a6842" : "#563e27";
+          ctx.lineWidth = 10 - (r % 5) * 1.5;
+          ctx.beginPath();
+          let cx = w * (0.22 + r * 0.042);
+          let cy = h * 0.12;
+          ctx.moveTo(cx, cy);
+          for (let s = 1; s <= 6; s++) {
+            const nx = cx + Math.sin(r * 1.7 + s * 1.2) * 48;
+            const ny = cy + (h * 0.78) / 6;
+            ctx.quadraticCurveTo(cx + 22, (cy + ny) * 0.5, nx, ny);
+            cx = nx;
+            cy = ny;
+          }
+          ctx.stroke();
+        }
+
+        // Musgo esverdeado nas bordas
+        for (let m = 0; m < 28; m++) {
+          const mx = ((m * 131) % (w - 40)) + 20;
+          const my = h * 0.65 + ((m * 37) % (h * 0.28));
+          ctx.fillStyle = m % 2 === 0 ? "rgba(86, 118, 54, 0.45)" : "rgba(58, 84, 38, 0.45)";
+          ctx.beginPath();
+          ctx.ellipse(mx, my, 26, 11, (m % 4) * 0.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      function drawArtworkThree(ctx, w, h) {
+        const bg = ctx.createLinearGradient(0, 0, 0, h);
+        bg.addColorStop(0, "#1a2826");
+        bg.addColorStop(0.55, "#2b3d37");
+        bg.addColorStop(1, "#141c18");
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, w, h);
+
+        // Camadas de névoa
+        for (let f = 0; f < 5; f++) {
+          const fy = h * (0.28 + f * 0.14);
+          const fg = ctx.createLinearGradient(0, fy - 45, 0, fy + 45);
+          fg.addColorStop(0, "rgba(186, 206, 194, 0)");
+          fg.addColorStop(0.5, `rgba(186, 206, 194, ${0.14 - f * 0.015})`);
+          fg.addColorStop(1, "rgba(186, 206, 194, 0)");
+          ctx.fillStyle = fg;
+          ctx.fillRect(0, fy - 45, w, 90);
+        }
+
+        // Silhuetas de troncos com líquens claros
+        [0.18, 0.45, 0.75].forEach((px, i) => {
+          const bw = w * (0.055 + i * 0.012);
+          const x = w * px;
+          ctx.fillStyle = "#1c2420";
+          ctx.fillRect(x - bw * 0.5, 0, bw, h);
+
+          ctx.fillStyle = "rgba(176, 194, 174, 0.35)";
+          for (let l = 0; l < 9; l++) {
+            ctx.beginPath();
+            ctx.ellipse(
+              x + ((l % 3) - 1) * (bw * 0.25),
+              h * (0.15 + l * 0.09),
+              bw * 0.35,
+              7,
+              0,
+              0,
+              Math.PI * 2
+            );
+            ctx.fill();
+          }
+        });
+      }
+
+      // Texturas procedurais para solo, casca de árvore, folhagem e moldura
+      function createGroundTexture() {
+        const c = document.createElement("canvas");
+        c.width = 512;
+        c.height = 512;
+        const ctx = c.getContext("2d");
+        ctx.fillStyle = "#261d14";
+        ctx.fillRect(0, 0, 512, 512);
+
+        const gRand = mulberry32(9911);
+        for (let i = 0; i < 2400; i++) {
+          const x = gRand() * 512;
+          const y = gRand() * 512;
+          const r = 1 + gRand() * 4.5;
+          const tone = gRand();
+          if (tone < 0.45) {
+            ctx.fillStyle = `rgba(48, 68, 32, ${0.18 + gRand() * 0.25})`;
+          } else if (tone < 0.8) {
+            ctx.fillStyle = `rgba(68, 46, 28, ${0.2 + gRand() * 0.25})`;
+          } else {
+            ctx.fillStyle = `rgba(92, 64, 34, ${0.16 + gRand() * 0.2})`;
+          }
+          ctx.beginPath();
+          ctx.arc(x, y, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Folhas caídas
+        for (let i = 0; i < 220; i++) {
+          const x = gRand() * 512;
+          const y = gRand() * 512;
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.rotate(gRand() * Math.PI * 2);
+          ctx.fillStyle = gRand() > 0.5 ? "rgba(116, 78, 36, 0.55)" : "rgba(72, 94, 42, 0.5)";
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 6 + gRand() * 5, 2.5 + gRand() * 2, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(16, 16);
+        return tex;
+      }
+
+      function createBarkTexture() {
+        const c = document.createElement("canvas");
+        c.width = 256;
+        c.height = 512;
+        const ctx = c.getContext("2d");
+        ctx.fillStyle = "#36271b";
+        ctx.fillRect(0, 0, 256, 512);
+
+        const bRand = mulberry32(4422);
+        for (let i = 0; i < 420; i++) {
+          const x = bRand() * 256;
+          const y = bRand() * 512;
+          const w = 2 + bRand() * 5;
+          const h = 18 + bRand() * 65;
+          ctx.fillStyle = bRand() > 0.4 ? "rgba(22, 15, 10, 0.48)" : "rgba(76, 56, 38, 0.35)";
+          ctx.fillRect(x, y, w, h);
+        }
+
+        // Manchas de musgo no tronco
+        for (let i = 0; i < 36; i++) {
+          const x = bRand() * 256;
+          const y = bRand() * 512;
+          ctx.fillStyle = "rgba(67, 98, 42, 0.32)";
+          ctx.beginPath();
+          ctx.ellipse(x, y, 8 + bRand() * 14, 14 + bRand() * 24, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(1, 3);
+        return tex;
+      }
+
+      const assetsEl = document.getElementById("assets");
+      const worldEl = document.getElementById("forest-world");
+      const artworksGroupEl = document.getElementById("artworks-group");
+
+      // Registra cada pintura como asset para o A-Frame e para a tela 2D
+      ARTWORKS.forEach((art) => {
+        const canvas = createArtworkCanvas(art.painter, art.aspect);
+        art.dataUrl = canvas.toDataURL("image/png");
+
+        const imgAsset = document.createElement("img");
+        imgAsset.id = `img-${art.id}`;
+        imgAsset.src = art.dataUrl;
+        imgAsset.setAttribute("crossorigin", "anonymous");
+        assetsEl.appendChild(imgAsset);
+      });
+
+      const groundTexture = createGroundTexture();
+      const barkTexture = createBarkTexture();
+
+      // Lista de obstáculos cilíndricos para impedir que a câmera atravesse árvores ou quadros
+      const colliders = [];
+
+      // Solo da floresta com leve relevo orgânico
+      const groundMesh = document.createElement("a-plane");
+      groundMesh.setAttribute("rotation", "-90 0 0");
+      groundMesh.setAttribute("width", "48");
+      groundMesh.setAttribute("height", "48");
+      groundMesh.setAttribute("material", {
+        src: groundTexture,
+        roughness: 0.94,
+        metalness: 0.02
+      });
+      groundMesh.setAttribute("receiveShadow", "true");
+      worldEl.appendChild(groundMesh);
+
+      // Função auxiliar para criar uma árvore com tronco, raízes, musgo e copa
+      function createTree(x, z, trunkRadius, height, leanX, leanZ) {
+        const tree = document.createElement("a-entity");
+        tree.setAttribute("position", `${x} 0 ${z}`);
+        tree.setAttribute("rotation", `${leanZ} 0 ${-leanX}`);
+
+        const trunk = document.createElement("a-cylinder");
+        trunk.setAttribute("radius", trunkRadius);
+        trunk.setAttribute("height", height);
+        trunk.setAttribute("position", `0 ${height / 2} 0`);
+        trunk.setAttribute("segments-radial", "12");
+        trunk.setAttribute("material", {
+          map: barkTexture,
+          roughness: 0.92,
+          metalness: 0.02
+        });
+        trunk.setAttribute("castShadow", "true");
+        trunk.setAttribute("receiveShadow", "true");
+        tree.appendChild(trunk);
+
+        // Raízes na base
+        for (let r = 0; r < 4; r++) {
+          const ang = (r * Math.PI) / 2 + rand() * 0.4;
+          const root = document.createElement("a-box");
+          root.setAttribute("width", trunkRadius * 0.55);
+          root.setAttribute("height", trunkRadius * 0.9);
+          root.setAttribute("depth", trunkRadius * 2.2);
+          root.setAttribute(
+            "position",
+            `${Math.cos(ang) * trunkRadius * 0.85} ${trunkRadius * 0.25} ${Math.sin(ang) * trunkRadius * 0.85}`
+          );
+          root.setAttribute("rotation", `0 ${(-ang * 180) / Math.PI} 0`);
+          root.setAttribute("material", { color: "#2d2015", roughness: 0.95 });
+          tree.appendChild(root);
+        }
+
+        // Camadas de copa e folhagem natural
+        const foliagePalette = ["#264222", "#315329", "#3d6330", "#1e361c"];
+        const crownBaseY = height * 0.72;
+        const clusters = 4 + Math.floor(rand() * 3);
+
+        for (let c = 0; c < clusters; c++) {
+          const leaf = document.createElement("a-dodecahedron");
+          const rad = trunkRadius * (3.6 + rand() * 2.4);
+          const ox = (rand() - 0.5) * trunkRadius * 3.8;
+          const oy = crownBaseY + (rand() - 0.2) * (height * 0.28);
+          const oz = (rand() - 0.5) * trunkRadius * 3.8;
+          const col = foliagePalette[Math.floor(rand() * foliagePalette.length)];
+
+          leaf.setAttribute("radius", rad);
+          leaf.setAttribute("scale", `${1.15 + rand() * 0.4} ${0.72 + rand() * 0.28} ${1.15 + rand() * 0.4}`);
+          leaf.setAttribute("position", `${ox} ${oy} ${oz}`);
+          leaf.setAttribute("material", {
+            color: col,
+            roughness: 0.86,
+            metalness: 0.0
+          });
+          leaf.setAttribute("castShadow", "true");
+          leaf.setAttribute("receiveShadow", "true");
+          tree.appendChild(leaf);
+        }
+
+        worldEl.appendChild(tree);
+        colliders.push({ x, z, radius: trunkRadius + 0.28 });
+      }
+
+      // Árvores estrategicamente posicionadas perto dos 3 quadros, sem bloquear a visão frontal
+      const heroTrees = [
+        { x: -5.5, z: -2.2, r: 0.36, h: 8.8, lx: 1.2, lz: 0.6 },
+        { x: -2.85, z: -2.2, r: 0.32, h: 8.2, lx: -1.0, lz: -0.5 },
+        { x: -1.45, z: -3.7, r: 0.38, h: 9.4, lx: 0.8, lz: 0.4 },
+        { x: 1.45, z: -3.7, r: 0.35, h: 9.0, lx: -0.9, lz: -0.4 },
+        { x: 2.85, z: -2.2, r: 0.32, h: 8.4, lx: 1.0, lz: 0.5 },
+        { x: 5.5, z: -2.2, r: 0.37, h: 8.9, lx: -1.2, lz: -0.6 }
+      ];
+
+      heroTrees.forEach((t) => createTree(t.x, t.z, t.r, t.h, t.lx, t.lz));
+
+      // Árvores adicionais pela clareira e bordas, mantendo corredor central navegável
+      for (let i = 0; i < 44; i++) {
+        const x = (rand() - 0.5) * 28;
+        const z = -14 + rand() * 26;
+
+        // Mantém caminho inicial e frente dos quadros livres
+        if (Math.abs(x) < 2.1 && z > -2.5 && z < 10.5) continue;
+        if (heroTrees.some((ht) => Math.hypot(ht.x - x, ht.z - z) < 1.85)) continue;
+
+        const r = 0.22 + rand() * 0.26;
+        const h = 6.2 + rand() * 4.5;
+        const lx = (rand() - 0.5) * 2.6;
+        const lz = (rand() - 0.5) * 2.6;
+        createTree(x, z, r, h, lx, lz);
+      }
+
+      // Musgos, samambaias, pequenas flores e pedras orgânicas
+      const mossColors = ["#3b632c", "#4d7835", "#2d4e23"];
+      const flowerColors = ["#f4e7b5", "#e8c574", "#d9e6d5", "#f0b67f"];
+
+      for (let i = 0; i < 95; i++) {
+        const x = (rand() - 0.5) * 19;
+        const z = -8.5 + rand() * 18.5;
+        if (colliders.some((c) => Math.hypot(c.x - x, c.z - z) < c.radius + 0.25)) continue;
+
+        const kind = rand();
+        if (kind < 0.45) {
+          // Almofada de musgo / arbusto baixo
+          const moss = document.createElement("a-dodecahedron");
+          const rad = 0.16 + rand() * 0.26;
+          moss.setAttribute("radius", rad);
+          moss.setAttribute("scale", `1.3 ${0.42 + rand() * 0.25} 1.2`);
+          moss.setAttribute("position", `${x} ${rad * 0.22} ${z}`);
+          moss.setAttribute("material", {
+            color: mossColors[Math.floor(rand() * mossColors.length)],
+            roughness: 0.92
+          });
+          moss.setAttribute("receiveShadow", "true");
+          worldEl.appendChild(moss);
+        } else if (kind < 0.78) {
+          // Tufo de folhagem / samambaia
+          const fern = document.createElement("a-entity");
+          fern.setAttribute("position", `${x} 0.04 ${z}`);
+          for (let b = 0; b < 5; b++) {
+            const blade = document.createElement("a-cone");
+            blade.setAttribute("radius-bottom", 0.055);
+            blade.setAttribute("radius-top", 0.005);
+            blade.setAttribute("height", 0.34 + rand() * 0.24);
+            blade.setAttribute("position", `${(rand() - 0.5) * 0.14} 0.16 ${(rand() - 0.5) * 0.14}`);
+            blade.setAttribute(
+              "rotation",
+              `${(rand() - 0.5) * 65} ${rand() * 360} ${(rand() - 0.5) * 65}`
+            );
+            blade.setAttribute("material", {
+              color: mossColors[Math.floor(rand() * mossColors.length)],
+              roughness: 0.85
+            });
+            fern.appendChild(blade);
+          }
+          worldEl.appendChild(fern);
+        } else if (kind < 0.92) {
+          // Pequenas flores silvestres
+          const flowerGroup = document.createElement("a-entity");
+          flowerGroup.setAttribute("position", `${x} 0 ${z}`);
+          const fCol = flowerColors[Math.floor(rand() * flowerColors.length)];
+          for (let f = 0; f < 3; f++) {
+            const stem = document.createElement("a-cylinder");
+            const fx = (f - 1) * 0.09;
+            const fz = (rand() - 0.5) * 0.08;
+            const sh = 0.18 + rand() * 0.12;
+            stem.setAttribute("radius", 0.008);
+            stem.setAttribute("height", sh);
+            stem.setAttribute("position", `${fx} ${sh / 2} ${fz}`);
+            stem.setAttribute("material", { color: "#3d612c", roughness: 0.8 });
+
+            const petal = document.createElement("a-sphere");
+            petal.setAttribute("radius", 0.028);
+            petal.setAttribute("position", `${fx} ${sh} ${fz}`);
+            petal.setAttribute("material", { color: fCol, roughness: 0.65 });
+
+            flowerGroup.appendChild(stem);
+            flowerGroup.appendChild(petal);
+          }
+          worldEl.appendChild(flowerGroup);
+        } else {
+          // Rocha coberta parcialmente por musgo
+          const rock = document.createElement("a-dodecahedron");
+          const rad = 0.2 + rand() * 0.25;
+          rock.setAttribute("radius", rad);
+          rock.setAttribute("scale", `1.25 ${0.65 + rand() * 0.3} 1.05`);
+          rock.setAttribute("position", `${x} ${rad * 0.32} ${z}`);
+          rock.setAttribute("rotation", `${rand() * 25} ${rand() * 360} ${rand() * 25}`);
+          rock.setAttribute("material", { color: "#4f524c", roughness: 0.95 });
+          rock.setAttribute("castShadow", "true");
+          rock.setAttribute("receiveShadow", "true");
+          worldEl.appendChild(rock);
+        }
+      }
+
+      // Feixes volumétricos de luz solar filtrados pelas copas
+      const beamSpecs = [
+        { x: -3.2, y: 4.5, z: -1.5, rotZ: -22, rotX: 10, radTop: 0.35, radBot: 1.55, h: 9.5 },
+        { x: 0.4, y: 4.8, z: -2.6, rotZ: -18, rotX: 12, radTop: 0.4, radBot: 1.75, h: 10.0 },
+        { x: 3.6, y: 4.4, z: -1.2, rotZ: -24, rotX: 8, radTop: 0.32, radBot: 1.45, h: 9.2 },
+        { x: -1.6, y: 4.6, z: 2.2, rotZ: -20, rotX: 11, radTop: 0.3, radBot: 1.35, h: 9.4 }
+      ];
+
+      beamSpecs.forEach((b) => {
+        const beam = document.createElement("a-cone");
+        beam.setAttribute("position", `${b.x} ${b.y} ${b.z}`);
+        beam.setAttribute("rotation", `${b.rotX} 0 ${b.rotZ}`);
+        beam.setAttribute("radius-top", b.radTop);
+        beam.setAttribute("radius-bottom", b.radBot);
+        beam.setAttribute("height", b.h);
+        beam.setAttribute("open-ended", "true");
+        beam.setAttribute("material", {
+          color: "#ffe7ab",
+          transparent: true,
+          opacity: 0.075,
+          side: "double",
+          depthWrite: false
+        });
+        worldEl.appendChild(beam);
+      });
+
+      // Construção dos 3 quadros ornamentados com moldura clássica e clique
+      const reticleEl = document.getElementById("reticle");
+      const hoverPillEl = document.getElementById("hover-pill");
+
+      ARTWORKS.forEach((art) => {
+        const artHeight = 1.24;
+        const artWidth = artHeight * art.aspect;
+        const borderW = 0.13;
+        const frameDepth = 0.11;
+
+        const root = document.createElement("a-entity");
+        root.setAttribute("id", `frame-${art.id}`);
+        root.setAttribute("position", `${art.position.x} ${art.position.y} ${art.position.z}`);
+        root.setAttribute("rotation", `0 ${art.rotationY} 0`);
+
+        // Placa de colisão / interação invisível ligeiramente à frente da tela
+        const hitBox = document.createElement("a-box");
+        hitBox.setAttribute("class", "clickable-artwork");
+        hitBox.setAttribute("width", (artWidth + borderW * 2.4).toFixed(3));
+        hitBox.setAttribute("height", (artHeight + borderW * 2.4).toFixed(3));
+        hitBox.setAttribute("depth", "0.18");
+        hitBox.setAttribute("position", "0 0 0.04");
+        hitBox.setAttribute("material", {
+          transparent: true,
+          opacity: 0.0,
+          depthWrite: false
+        });
+        root.appendChild(hitBox);
+
+        // Fundo traseiro de madeira escura
+        const backing = document.createElement("a-box");
+        backing.setAttribute("width", (artWidth + borderW * 1.4).toFixed(3));
+        backing.setAttribute("height", (artHeight + borderW * 1.4).toFixed(3));
+        backing.setAttribute("depth", (frameDepth * 0.75).toFixed(3));
+        backing.setAttribute("position", "0 0 -0.02");
+        backing.setAttribute("material", { color: "#26180d", roughness: 0.8 });
+        backing.setAttribute("castShadow", "true");
+        root.appendChild(backing);
+
+        // Quatro barras da moldura clássica dourada com relevo ornamental
+        const goldMat = {
+          color: "#b88c3a",
+          metalness: 0.72,
+          roughness: 0.34
+        };
+        const trimMat = {
+          color: "#d9b05c",
+          metalness: 0.8,
+          roughness: 0.25
+        };
+
+        const topBar = document.createElement("a-box");
+        topBar.setAttribute("width", (artWidth + borderW * 2).toFixed(3));
+        topBar.setAttribute("height", borderW.toFixed(3));
+        topBar.setAttribute("depth", frameDepth.toFixed(3));
+        topBar.setAttribute("position", `0 ${(artHeight / 2 + borderW / 2).toFixed(3)} 0.02`);
+        topBar.setAttribute("material", goldMat);
+        topBar.setAttribute("castShadow", "true");
+
+        const botBar = document.createElement("a-box");
+        botBar.setAttribute("width", (artWidth + borderW * 2).toFixed(3));
+        botBar.setAttribute("height", borderW.toFixed(3));
+        botBar.setAttribute("depth", frameDepth.toFixed(3));
+        botBar.setAttribute("position", `0 ${(-artHeight / 2 - borderW / 2).toFixed(3)} 0.02`);
+        botBar.setAttribute("material", goldMat);
+        botBar.setAttribute("castShadow", "true");
+
+        const leftBar = document.createElement("a-box");
+        leftBar.setAttribute("width", borderW.toFixed(3));
+        leftBar.setAttribute("height", artHeight.toFixed(3));
+        leftBar.setAttribute("depth", frameDepth.toFixed(3));
+        leftBar.setAttribute("position", `${(-artWidth / 2 - borderW / 2).toFixed(3)} 0 0.02`);
+        leftBar.setAttribute("material", goldMat);
+        leftBar.setAttribute("castShadow", "true");
+
+        const rightBar = document.createElement("a-box");
+        rightBar.setAttribute("width", borderW.toFixed(3));
+        rightBar.setAttribute("height", artHeight.toFixed(3));
+        rightBar.setAttribute("depth", frameDepth.toFixed(3));
+        rightBar.setAttribute("position", `${(artWidth / 2 + borderW / 2).toFixed(3)} 0 0.02`);
+        rightBar.setAttribute("material", goldMat);
+        rightBar.setAttribute("castShadow", "true");
+
+        root.appendChild(topBar);
+        root.appendChild(botBar);
+        root.appendChild(leftBar);
+        root.appendChild(rightBar);
+
+        // Detalhes ornamentais nos quatro cantos da moldura
+        const corners = [
+          [-artWidth / 2 - borderW * 0.5, artHeight / 2 + borderW * 0.5],
+          [artWidth / 2 + borderW * 0.5, artHeight / 2 + borderW * 0.5],
+          [-artWidth / 2 - borderW * 0.5, -artHeight / 2 - borderW * 0.5],
+          [artWidth / 2 + borderW * 0.5, -artHeight / 2 - borderW * 0.5]
+        ];
+
+        corners.forEach(([cx, cy]) => {
+          const rosette = document.createElement("a-dodecahedron");
+          rosette.setAttribute("radius", "0.085");
+          rosette.setAttribute("scale", "1.15 1.15 0.65");
+          rosette.setAttribute("position", `${cx.toFixed(3)} ${cy.toFixed(3)} 0.075`);
+          rosette.setAttribute("material", trimMat);
+          root.appendChild(rosette);
+        });
+
+        // Filete interno dourado ao redor da obra
+        const innerTrim = document.createElement("a-ring");
+        const innerR = Math.min(artWidth, artHeight) * 0.06;
+        innerTrim.setAttribute("radius-inner", "0.001");
+        innerTrim.setAttribute("radius-outer", "0.001");
+        const borderFrame = document.createElement("a-box");
+        borderFrame.setAttribute("width", (artWidth + 0.03).toFixed(3));
+        borderFrame.setAttribute("height", (artHeight + 0.03).toFixed(3));
+        borderFrame.setAttribute("depth", "0.025");
+        borderFrame.setAttribute("position", "0 0 0.015");
+        borderFrame.setAttribute("material", { color: "#e6c373", metalness: 0.85, roughness: 0.22 });
+        root.appendChild(borderFrame);
+        void innerTrim;
+        void innerR;
+
+        // Imagem da obra com proporção preservada (sem distorção)
+        const canvasPlane = document.createElement("a-plane");
+        canvasPlane.setAttribute("width", artWidth.toFixed(3));
+        canvasPlane.setAttribute("height", artHeight.toFixed(3));
+        canvasPlane.setAttribute("position", "0 0 0.032");
+        canvasPlane.setAttribute("material", {
+          src: `#img-${art.id}`,
+          roughness: 0.68,
+          metalness: 0.02,
+          emissive: "#ffe2a6",
+          emissiveIntensity: 0.0
+        });
+        root.appendChild(canvasPlane);
+
+        // Luz de destaque sutil sobre o quadro (intensifica no hover)
+        const accentLight = document.createElement("a-point-light");
+        accentLight.setAttribute("position", "0 0.45 0.75");
+        accentLight.setAttribute("color", "#ffdf9e");
+        accentLight.setAttribute("intensity", "0.25");
+        accentLight.setAttribute("distance", "3.2");
+        accentLight.setAttribute("decay", "2");
+        root.appendChild(accentLight);
+
+        // Efeito luminoso sutil ao passar o mouse
+        hitBox.addEventListener("mouseenter", () => {
+          if (isArtworkOpen) return;
+          canvasPlane.setAttribute("material", "emissiveIntensity", 0.22);
+          topBar.setAttribute("material", "emissive", "#ffd97d");
+          topBar.setAttribute("material", "emissiveIntensity", 0.28);
+          botBar.setAttribute("material", "emissive", "#ffd97d");
+          botBar.setAttribute("material", "emissiveIntensity", 0.28);
+          leftBar.setAttribute("material", "emissive", "#ffd97d");
+          leftBar.setAttribute("material", "emissiveIntensity", 0.28);
+          rightBar.setAttribute("material", "emissive", "#ffd97d");
+          rightBar.setAttribute("material", "emissiveIntensity", 0.28);
+          accentLight.setAttribute("intensity", "1.15");
+          reticleEl.classList.add("active");
+          hoverPillEl.textContent = `${art.title} — Clique para abrir`;
+          hoverPillEl.classList.add("visible");
+        });
+
+        hitBox.addEventListener("mouseleave", () => {
+          canvasPlane.setAttribute("material", "emissiveIntensity", 0.0);
+          topBar.setAttribute("material", "emissiveIntensity", 0.0);
+          botBar.setAttribute("material", "emissiveIntensity", 0.0);
+          leftBar.setAttribute("material", "emissiveIntensity", 0.0);
+          rightBar.setAttribute("material", "emissiveIntensity", 0.0);
+          accentLight.setAttribute("intensity", "0.25");
+          reticleEl.classList.remove("active");
+          hoverPillEl.classList.remove("visible");
+        });
+
+        // Clique abre a tela exclusiva da obra
+        hitBox.addEventListener("click", () => {
+          if (!isArtworkOpen) {
+            openArtworkModal(art);
+          }
+        });
+
+        artworksGroupEl.appendChild(root);
+
+        // Adiciona colisor circular na base do quadro para evitar atravessá-lo
+        const radY = (art.rotationY * Math.PI) / 180;
+        const offsetZ = Math.cos(radY) * 0.2;
+        const offsetX = Math.sin(radY) * 0.2;
+        colliders.push({
+          x: art.position.x + offsetX,
+          z: art.position.z + offsetZ,
+          radius: Math.max(0.55, artWidth * 0.45)
+        });
+      });
+
+      // Componente de movimentação fluida W, A, S, D + limites + colisão com árvores e quadros
+      AFRAME.registerComponent("forest-walker", {
+        schema: {
+          minX: { type: "number", default: -9.5 },
+          maxX: { type: "number", default: 9.5 },
+          minZ: { type: "number", default: -9.5 },
+          maxZ: { type: "number", default: 10.2 },
+          radius: { type: "number", default: 0.55 },
+          speed: { type: "number", default: 4.4 }
+        },
+
+        init: function () {
+          this.keys = {};
+          this.forward = new THREE.Vector3();
+          this.right = new THREE.Vector3();
+          this.moveDir = new THREE.Vector3();
+
+          window.addEventListener("keydown", (e) => {
+            this.keys[e.code] = true;
+          });
+          window.addEventListener("keyup", (e) => {
+            this.keys[e.code] = false;
+          });
+        },
+
+        tick: function (time, timeDelta) {
+          if (isArtworkOpen) return;
+          const dt = Math.min(timeDelta / 1000, 0.05);
+
+          let moveZ = 0;
+          let moveX = 0;
+
+          if (this.keys["KeyW"] || this.keys["ArrowUp"]) moveZ -= 1;
+          if (this.keys["KeyS"] || this.keys["ArrowDown"]) moveZ += 1;
+          if (this.keys["KeyA"] || this.keys["ArrowLeft"]) moveX -= 1;
+          if (this.keys["KeyD"] || this.keys["ArrowRight"]) moveX += 1;
+
+          if (moveX === 0 && moveZ === 0) return;
+
+          const camObj = this.el.querySelector("a-camera").object3D;
+          camObj.getWorldDirection(this.forward);
+          this.forward.y = 0;
+          if (this.forward.lengthSq() > 0.00001) {
+            this.forward.normalize();
+          }
+
+          this.right.crossVectors(this.forward, new THREE.Vector3(0, 1, 0)).normalize();
+
+          this.moveDir.set(0, 0, 0);
+          this.moveDir.addScaledVector(this.forward, -moveZ);
+          this.moveDir.addScaledVector(this.right, moveX);
+
+          if (this.moveDir.lengthSq() > 0.00001) {
+            this.moveDir.normalize();
+          }
+
+          const pos = this.el.object3D.position;
+          let nextX = pos.x + this.moveDir.x * this.data.speed * dt;
+          let nextZ = pos.z + this.moveDir.z * this.data.speed * dt;
+
+          // Limitação à área designada da floresta
+          nextX = Math.max(this.data.minX, Math.min(this.data.maxX, nextX));
+          nextZ = Math.max(this.data.minZ, Math.min(this.data.maxZ, nextZ));
+
+          // Resolução de colisão suave contra troncos e quadros
+          for (let i = 0; i < colliders.length; i++) {
+            const c = colliders[i];
+            const dx = nextX - c.x;
+            const dz = nextZ - c.z;
+            const minDist = this.data.radius + c.radius;
+            const distSq = dx * dx + dz * dz;
+
+            if (distSq < minDist * minDist) {
+              const dist = Math.sqrt(distSq) || 0.0001;
+              const overlap = minDist - dist;
+              nextX += (dx / dist) * overlap;
+              nextZ += (dz / dist) * overlap;
+            }
+          }
+
+          nextX = Math.max(this.data.minX, Math.min(this.data.maxX, nextX));
+          nextZ = Math.max(this.data.minZ, Math.min(this.data.maxZ, nextZ));
+
+          pos.x = nextX;
+          pos.z = nextZ;
+        }
+      });
+
+      // Controle da tela exclusiva da obra e preservação exata de posição e direção da câmera
+      const overlayEl = document.getElementById("artwork-overlay");
+      const artIndexEl = document.getElementById("art-index");
+      const artImageEl = document.getElementById("art-image");
+      const artArtistEl = document.getElementById("art-artist");
+      const artTitleEl = document.getElementById("art-title");
+      const artDescEl = document.getElementById("art-desc");
+      const btnReturnEl = document.getElementById("btn-return");
+      const rigEl = document.getElementById("rig");
+      const cameraEl = document.getElementById("camera");
+
+      let isArtworkOpen = false;
+      let savedCameraState = null;
+
+      function openArtworkModal(art) {
+        const lookControls = cameraEl.components["look-controls"];
+
+        // Salva posição exata do rig e orientação exata da câmera/look-controls
+        savedCameraState = {
+          rigPos: rigEl.object3D.position.clone(),
+          rigRot: rigEl.object3D.rotation.clone(),
+          camRot: cameraEl.object3D.rotation.clone(),
+          pitch: lookControls ? lookControls.pitchObject.rotation.x : 0,
+          yaw: lookControls ? lookControls.yawObject.rotation.y : 0
+        };
+
+        isArtworkOpen = true;
+        reticleEl.classList.remove("active");
+        hoverPillEl.classList.remove("visible");
+
+        if (lookControls) {
+          lookControls.pause();
+        }
+        if (document.pointerLockElement) {
+          document.exitPointerLock();
+        }
+
+        artIndexEl.textContent = art.indexLabel;
+        artImageEl.src = art.dataUrl;
+        artImageEl.alt = art.title;
+        artArtistEl.textContent = art.artist;
+        artTitleEl.textContent = art.title;
+        artDescEl.textContent = art.description;
+
+        overlayEl.style.display = "flex";
+        overlayEl.setAttribute("aria-hidden", "false");
+        requestAnimationFrame(() => {
+          overlayEl.classList.add("open");
+        });
+      }
+
+      function closeArtworkModal() {
+        if (!isArtworkOpen) return;
+
+        overlayEl.classList.remove("open");
+        overlayEl.setAttribute("aria-hidden", "true");
+
+        setTimeout(() => {
+          if (!isArtworkOpen) {
+            overlayEl.style.display = "none";
+          }
+        }, 280);
+
+        // Restaura exatamente a posição e direção anteriores
+        if (savedCameraState) {
+          rigEl.object3D.position.copy(savedCameraState.rigPos);
+          rigEl.object3D.rotation.copy(savedCameraState.rigRot);
+          cameraEl.object3D.rotation.copy(savedCameraState.camRot);
+
+          const lookControls = cameraEl.components["look-controls"];
+          if (lookControls) {
+            lookControls.pitchObject.rotation.x = savedCameraState.pitch;
+            lookControls.yawObject.rotation.y = savedCameraState.yaw;
+            lookControls.play();
+          }
+        }
+
+        isArtworkOpen = false;
+      }
+
+      btnReturnEl.addEventListener("click", closeArtworkModal);
+      window.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && isArtworkOpen) {
+          closeArtworkModal();
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
